@@ -291,6 +291,7 @@ CHKP
 ESTC	
 VRNS	
 RPD
+CBRS
 
 # ── 차트 예시로 추가 ──
 OII, Oceaneering International
