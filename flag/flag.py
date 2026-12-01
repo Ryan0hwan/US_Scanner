@@ -40,24 +40,25 @@ DAILY = {
     "FLAG_MAX": 40,        # 깃발 최대 길이(봉)
     "MAX_DEPTH": 35.0,     # 깃발 최대 깊이 % (꼭대기 종가 대비 최저 종가)
     "CEIL_BARS": 10,       # 깃발 윗선 = 최근 이 봉 수의 최고가
-    "TIGHT": 0.35,         # 최근 CEIL_BARS봉 고저 폭 ÷ 깃대 높이 최대
+    "TIGHT": 0.50,         # 최근 CEIL_BARS봉 고저 폭 ÷ 깃대 높이 최대
     "VOL_AVG": 50,         # 돌파 거래량 비교 평균 기간(봉)
     "HTF_BARS": 40,        # HTF 깃대 최대 길이(봉) = 8주
 }
 WEEKLY = {
     "name": "주봉",
     "POLE_MAX": 12,        # 깃대 최대 길이(주)
-    "MIN_POLE": 50.0,
+    "MIN_POLE": 40.0,
     "FLAG_MIN": 2,
     "FLAG_MAX": 12,
     "MAX_DEPTH": 35.0,
     "CEIL_BARS": 4,
-    "TIGHT": 0.40,
+    "TIGHT": 0.50,
     "VOL_AVG": 10,
     "HTF_BARS": 8,
 }
 MAX_FLAG_VOL = 1.0         # 깃발 평균 거래량 ÷ 깃대 평균 거래량 최대 (1 = 깃대보다 적어야 함)
-MAX_RETRACE = 0.5          # 깃대 되돌림 최대 비율 (0.5 = 깃대의 절반)
+MAX_RETRACE = 0.6          # 깃대 되돌림 최대 비율 (0.6 = 깃대의 60%)
+TOP_TOL = 6.0              # 깃대 끝 = 꼭대기 종가의 이 % 안에 처음 들어온 봉 (깃발이 살짝 올라가도 인정)
 HTF_GAIN = 90.0            # HTF: 깃대 상승률 최소 %
 HTF_DEPTH = 20.0           # HTF: 깃발 깊이 최대 %
 BO_BARS = 2                # 최근 몇 봉 안의 돌파만
@@ -89,11 +90,14 @@ def find_flag(df: pd.DataFrame, P: dict):
     if n < P["POLE_MAX"] + P["FLAG_MAX"] + 5:
         return None, "기간 부족"
     # 1) 깃대 꼭대기: 최근 FLAG_MAX봉 ~ FLAG_MIN봉 전 사이의 최고 종가
-    lo_i, hi_i = n - 1 - P["FLAG_MAX"], n - P["FLAG_MIN"]
-    p = lo_i + int(c[lo_i:hi_i].argmax())
-    top = c[p]
-    if c[p + 1:n - BO_BARS].max(initial=0) > top:         # 꼭대기 뒤에 더 높은 종가 (오늘·어제 돌파는 예외)
-        return None, "깃발 기간 안에 꼭대기보다 높게 마감한 봉 있음 (깃발 아님/이미 지나감)"
+    # 깃발이 옆으로 살짝 올라가며 쉬는 경우(CROX형)도 잡도록: 꼭대기 = 깃발 기간 최고 종가,
+    # 깃대 끝 = 그 꼭대기의 TOP_TOL% 안에 처음 도달한 봉
+    lo_i, hi_i = n - 1 - P["FLAG_MAX"], n - BO_BARS
+    top = float(c[lo_i:hi_i].max())
+    cand = np.where(c[lo_i:n - P["FLAG_MIN"]] >= top * (1 - TOP_TOL / 100))[0]
+    if not len(cand):
+        return None, f"꼭대기 근처 도달 후 {P['FLAG_MIN']}봉 이상 쉰 구간 없음 (막 오르는 중)"
+    p = lo_i + int(cand[0])
     if c[max(0, p - P["POLE_MAX"]):p].max(initial=0) > top:
         return None, "깃발 기간 전에 더 높은 고점이 있음 (하락 중)"
     # 2) 깃대
@@ -103,7 +107,7 @@ def find_flag(df: pd.DataFrame, P: dict):
     gain = (top / low - 1) * 100
     if gain < P["MIN_POLE"]:
         return None, f"깃대 상승 {gain:.0f}% (기준 {P['MIN_POLE']:g}% 미만)"
-    if p - li < 2:
+    if p - li < 1:
         return None, "깃대가 너무 짧음"
     # 3) 깃발 깊이·되돌림
     fl = c[p + 1:]
@@ -144,11 +148,12 @@ def find_flag(df: pd.DataFrame, P: dict):
     nr7 = bool(rng[-1] <= rng[-7:].min())
     info = {"top": float(top), "top_i": p, "low": float(low), "low_i": li, "gain": gain, "pole_bars": p - li,
             "flag_bars": flag_len, "depth": depth, "ceil": ceil, "tight": tight * 100, "vratio": vratio,
-            "htf": htf, "nr7": nr7, "close": last, "pos": (last / ceil - 1) * 100, "df": df, "tf": P["name"]}
+            "htf": htf, "nr7": nr7, "weak": False, "close": last, "pos": (last / ceil - 1) * 100, "df": df, "tf": P["name"]}
     if bo_i is not None:
         bvol = v[bo_i] / avg if avg else 0
-        if bvol < BO_VOL_MIN:
-            return None, f"깃발 윗선 돌파했지만 거래량 {bvol:.1f}배 (기준 {BO_VOL_MIN:g}배 미만)"
+        if bvol < BO_VOL_MIN:                              # 거래량 없는 돌파 → 돌파로 치지 않고 '형성 중'에 '약돌파'로 표시
+            info.update(stage="형성", vol=bvol, weak=True)
+            return info, ""
         if info["pos"] > BO_MAX_ABOVE:
             return None, f"돌파 후 이미 윗선 위 {info['pos']:.0f}%"
         if last < ceil:
@@ -163,13 +168,13 @@ def find_flag(df: pd.DataFrame, P: dict):
 
 # ───────────── 디스코드 ─────────────
 def table(title: str, rows: list[dict], unit: str):
-    head = (K.fit("TICKER", 7) + K.fit("표시", 7) + K.fit("윗선", 9, True) + K.fit("종가", 9, True)
+    head = (K.fit("TICKER", 7) + K.fit("표시", 9) + K.fit("윗선", 9, True) + K.fit("종가", 9, True)
             + K.fit("거리%", 7, True) + K.fit("깃대%", 7, True) + K.fit(f"깃대{unit}", 7, True) + K.fit(f"깃발{unit}", 7, True)
             + K.fit("깊이", 5, True) + K.fit("폭%", 5, True) + K.fit("깃발량", 7, True) + K.fit("거래량", 7, True) + "  이름")
     lines = []
     for r in rows:
-        tag = ("⭐" if r["htf"] else "") + ("NR7" if r["nr7"] else "")
-        lines.append(K.fit(r["t"], 7) + K.fit(tag or "-", 7) + K.fit(K.px(r["ceil"]), 9, True) + K.fit(K.px(r["close"]), 9, True)
+        tag = ("⭐" if r["htf"] else "") + ("약돌파" if r.get("weak") else ("NR7" if r["nr7"] else ""))
+        lines.append(K.fit(r["t"], 7) + K.fit(tag or "-", 9) + K.fit(K.px(r["ceil"]), 9, True) + K.fit(K.px(r["close"]), 9, True)
                      + K.fit(f"{r['pos']:+.1f}", 7, True) + K.fit(f"{r['gain']:.0f}", 7, True)
                      + K.fit(str(r["pole_bars"]), 7, True) + K.fit(str(r["flag_bars"]), 7, True)
                      + K.fit(f"{r['depth']:.0f}", 5, True) + K.fit(f"{r['tight']:.0f}", 5, True)
@@ -246,7 +251,7 @@ def main():
                 f = next((x for x in found if x["t"] == t and x["tf"] == tf), None)
                 if f:
                     out.append(f"**{t} {tf}** ✅ 깃발 {'🚀 돌파' if f['stage'] == '돌파' else '🏁 형성 중'}"
-                               + (" ⭐HTF" if f["htf"] else "") + (" NR7" if f["nr7"] else "")
+                               + (" ⭐HTF" if f["htf"] else "") + (" (약돌파: 거래량 부족)" if f.get("weak") else "") + (" NR7" if f["nr7"] else "")
                                + f" · 깃대 +{f['gain']:.0f}% · 깃발 깊이 {f['depth']:.0f}% · 윗선 {K.px(f['ceil'])} ({f['pos']:+.1f}%)")
                 else:
                     out.append(f"**{t} {tf}** ❌ {why.get(t, {}).get(tf, '알 수 없음')}")
@@ -289,6 +294,7 @@ def main():
         for f in bo + fm:
             safe_pic(f)
     K.post("표시: ⭐ = 하이 타이트 플래그(깃대 +90%↑ 8주 안, 깃발 깊이 20%↓) · NR7 = 마지막 봉 폭이 7봉 중 최소 · "
+           "약돌파 = 윗선은 넘었지만 거래량이 기준 미만이라 형성 중으로 분류 · "
            "윗선 = 깃발 최근 고점(돌파 기준) · 거리% = 종가가 윗선보다 몇 % 위/아래 · 깃대% = 깃대 상승률 · "
            "깃대봉/깃발봉 = 길이 · 깊이 = 꼭대기 대비 깃발 최저 종가 하락 % · 폭% = 최근 깃발 폭 ÷ 깃대 높이 · "
            "깃발량 = 깃발 평균 거래량 ÷ 깃대 평균 (작을수록 조용히 쉬는 중) · 거래량 = 돌파 봉(형성 중은 마지막 봉) ÷ 평균")
