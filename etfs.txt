@@ -199,6 +199,30 @@ WOOD, 목재
 ASHR, 중국 A주
 NASA, 우주 경제
 
+# ── 레버리지 롱 · 단일종목 (12/2 추가) ──
+CBRX, CBRS(세레브라스) 2배 롱 (추정)
+CBRG, CBRS(세레브라스) 2배 롱 (추정)
+BEX, BE(블룸에너지) 2배 롱 (추정)
+CIFU, CIFR 2배 롱 (추정)
+AEHG, AEHR 2배 롱 (추정)
+NBIG, NBIS 2배 롱 (추정)
+NEBX, NBIS 2배 롱
+NBIL, NBIS 2배 롱 (추정)
+APLX, APLD 2배 롱
+IREX, IREN 2배 롱
+MSTX, MSTR 2배 롱
+MSTU, MSTR 2배 롱
+COHX, COHR 2배 롱
+COHH, COHR 2배 롱 (추정)
+AMDL, AMD 2배 롱
+SMCL, SMCI 2배 롱
+SMCX, SMCI 2배 롱
+CONL, COIN 2배 롱
+CWVX, CRWV 2배 롱
+CRWG, CRWV 2배 롱 (추정)
+QBTX, QBTS 2배 롱
+BMNU, BMNR 2배 롱
+
 # ── 숏·인버스 (11/17 추가) ──
 IREZ, IREN 2배 숏
 PLTZ, PLTR 2배 숏
@@ -241,7 +265,6 @@ SPCF, 스페이스X(SPCX) 숏
 SPCM, 스페이스X(SPCX) 숏
 SPAL, 스페이스X(SPCX) 숏
 SPCH, 스페이스X(SPCX) 숏
-CBRX, 단일종목 숏 (대상 확인 필요)
 LOFF, 단일종목 숏 (대상 확인 필요)
 AVL, 단일종목 숏 (대상 확인 필요)
 BEZ, 단일종목 숏 (대상 확인 필요)
